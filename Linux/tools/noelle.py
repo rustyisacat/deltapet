@@ -1,10 +1,11 @@
 """Cut Noelle's sprites out of The Spriters Resource sheet and add them to DeltaPet's resources.
 
-Usage: noelle.py SHEET.png [RESOURCES_DIR]
+Usage: noelle.py SHEET.png [RESOURCES_DIR [ICE.png]]
 
 SHEET.png is "Noelle (Chapter 1-4)" from the Deltarune page on The Spriters Resource
-(1320x3199). RESOURCES_DIR defaults to ~/.local/share/deltapet/Resources. The sprites are
-never stored in this repository. Run this again after reinstalling the other resources.
+(1320x3199). RESOURCES_DIR defaults to ~/.local/share/deltapet/Resources. ICE.png is the
+game's ice block, which Snowgrave freezes the target in. The result is already bundled in the
+noelle/ folder, so install.sh does not need any of this.
 """
 
 import json
@@ -16,7 +17,7 @@ from PIL import Image
 CELL = (195, 134, 255)
 SHEET_SIZE = (1320, 3199)
 
-# (top, left, height, width) of each frame on the sheet.
+#(top, left, height, width) of each frame on the sheet.
 WALK = {
     "down": [(263, x, 48, 23) for x in (5, 33, 61, 89)],
     "up": [(316, x, 48, 23) for x in (5, 33, 61, 89)],
@@ -27,11 +28,10 @@ SIT = [(1228, 73, 46, 23)]
 READY = [(1171, 47, 52, 49)]
 CAST = [(1120, x, 46, 37) for x in (80, 122, 164, 206)]
 FLAKE = [(1498, 334, 46, 46)]  # the snowflake
-CLOUD = [(1498, 385, 50, 50)]  # blue cloud with white streaks
 FACE = (2931, 5, 62, 54)
-# Snowgrave's large snow tile, drawn tiled over the screen.
+#Snowgrave's large snow tile, drawn tiled over the screen.
 SNOW_TILES = {"noelle_snow": (1498, 265, 64, 64)}
-# The portrait is cropped to the head so it lines up with the other characters' icons.
+#The portrait is cropped to the head so it lines up with the other characters' icons.
 FACE_ROWS = 50
 
 NAME_GLYPHS = {
@@ -120,7 +120,7 @@ def main():
     ready = [cut(sheet, b) for b in READY]
     anchor = feet_x(ready[0])
     sprites["noelle_ready"] = write_animation(root, "noelle_ready", ready, anchor)
-    # Casting frames are cut narrower than the ready pose, so line them up by the feet.
+#Casting frames are cut narrower than the ready pose, so line them up by the feet.
     cast_frames = [cut(sheet, b) for b in CAST]
     padded = []
     for frame in cast_frames:
@@ -134,9 +134,16 @@ def main():
     sprites["noelle_flake"] = write_animation(root, "noelle_flake", [flake])
     sprites["noelle_flake"][0].update(x=flake.width // 2, y=flake.height // 2)
 
-    cloud = cut(sheet, CLOUD[0])
-    sprites["noelle_cloud"] = write_animation(root, "noelle_cloud", [cloud])
-    sprites["noelle_cloud"][0].update(x=sprites["noelle_cloud"][0]["x"], y=sprites["noelle_cloud"][0]["y"] // 2)
+    if len(sys.argv) > 3:
+#The ice block that freezes the target is not on Noelle 's sheet. It comes from the game' s
+#own sprite, supplied as an extra PNG.
+        ice = Image.open(sys.argv[3]).convert("RGBA")
+        directory = root / "sprites" / "noelle_ice"
+        directory.mkdir(parents=True, exist_ok=True)
+        ice.save(directory / "00.png")
+        sprites["noelle_ice"] = [
+            {"file": "sprites/noelle_ice/00.png", "x": ice.width // 2, "y": ice.height // 2}
+        ]
 
     face = cut(sheet, FACE).convert("RGBA").crop((0, 0, FACE[3], FACE_ROWS))
     face_pixels = face.load()

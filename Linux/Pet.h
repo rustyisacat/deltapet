@@ -106,9 +106,12 @@ struct Bolt {
 
 // Noelle's Snowgrave, after the in-game spell: the screen fills with snow over a cold gradient,
 // a column of ice streams down onto the target and a crystal forms there.
+// Noelle's Snowgrave, following the game's spell: a pale-to-blue wash, two layers of the snow
+// tile racing across the screen, snowflakes that spin up from below, and the target frozen in ice.
 struct Snowgrave {
-    static constexpr int kLength = 240;
-    static constexpr int kBeamStart = 95, kBeamEnd = 175, kCrystal = 150, kFadeStart = 185;
+    static constexpr int kLength = 200;
+    static constexpr int kFlakeStart = 20, kFlakeEnd = 75, kFlakeLife = 30;
+    static constexpr int kFreeze = 70, kFadeStart = 120;
 
     QRectF screen;
     QPointF target;
@@ -120,144 +123,96 @@ struct Snowgrave {
     bool finished() const { return age >= kLength; }
     QRectF bounds() const { return screen; }
 
-    static double smooth(double t) {
-        t = std::clamp(t, 0.0, 1.0);
-        return t * t * (3 - 2 * t);
-    }
-
     void draw(QPainter &p, const Assets &a) const {
-        double k =
-            smooth(age / 14.0) * (1 - smooth((age - kFadeStart) / double(kLength - kFadeStart)));
-        drawSky(p, k);
-        drawSnow(p, a, k);
-        drawBeam(p, a);
-        drawCrystal(p);
+        double wash = washAlpha();
+        drawSky(p, wash);
+        drawSnow(p, a, wash);
+        drawFlakes(p, a);
+        drawIce(p, a);
     }
 
   private:
-    void drawSky(QPainter &p, double k) const {
+    // The game's coordinates are for a 640x480 view with everything drawn at 2x, so one game
+    // pixel is half a pet pixel.
+    double unit() const { return scale / 2; }
+
+    // Rises by 0.05 a tick up to 0.5, then falls away at 0.005 a tick once the ice has formed.
+    double washAlpha() const {
+        double rise = std::min(.55, age * .05);
+        double fall = std::max(0, age - kFadeStart) * .01;
+        return std::clamp(rise - fall, 0.0, .5);
+    }
+
+    void drawSky(QPainter &p, double alpha) const {
         QLinearGradient sky(screen.topLeft(), screen.bottomLeft());
-        sky.setColorAt(0, QColor(175, 175, 190, int(140 * k)));
-        sky.setColorAt(.55, QColor(45, 55, 175, int(205 * k)));
-        sky.setColorAt(1, QColor(12, 12, 125, int(235 * k)));
+        sky.setColorAt(0, QColor(255, 255, 255, int(255 * alpha)));
+        sky.setColorAt(1, QColor(0, 0, 255, int(255 * alpha)));
         p.fillRect(screen, sky);
-        double dark = smooth((age - 165) / 40.0) * k;
-        p.fillRect(screen, QColor(0, 0, 20, int(110 * dark)));
-        if (age < 8)
-            p.fillRect(screen, QColor(255, 255, 255, int(140 * (8 - age) / 8.0)));
     }
 
-    // The large snow tile, laid over the screen twice at different offsets and speeds.
-    void drawSnow(QPainter &p, const Assets &a, double k) const {
+    // The snow tile twice at 2x, the second layer faster and twice as opaque.
+    void drawSnow(QPainter &p, const Assets &a, double alpha) const {
         const QPixmap &tile = a.sprites.at("noelle_snow")[0].img;
+        double speed = 20 * age + age * age / 10.0;
         struct Layer {
-            double offsetX, offsetY, dx, dy;
+            double dx, dy, opacity;
         };
-        for (const Layer &layer : {Layer{0, 0, -.8, 2.4}, Layer{31, 17, -1.4, 3.6}}) {
-            p.save();
-            p.setOpacity(.95 * k);
-            p.scale(scale, scale);
-            QRectF view(screen.left() / scale, screen.top() / scale, screen.width() / scale,
-                        screen.height() / scale);
-            double sx = std::fmod(layer.offsetX - age * layer.dx, double(tile.width()));
-            double sy = std::fmod(layer.offsetY - age * layer.dy, double(tile.height()));
-            p.drawTiledPixmap(view, tile, QPointF(sx, sy));
-            p.restore();
+        const Layer layers[] = {{speed / 1.5, age * 6.0, alpha}, {speed, age * 8.0, alpha * 2}};
+        p.save();
+        p.scale(scale, scale);
+        QRectF view(screen.left() / scale, screen.top() / scale, screen.width() / scale,
+                    screen.height() / scale);
+        for (const Layer &layer : layers) {
+            p.setOpacity(std::min(1.0, layer.opacity));
+            // Tile offsets are in tile pixels, and the game draws the tile at 2x.
+            double ox = std::fmod(-layer.dx / 2, double(tile.width()));
+            double oy = std::fmod(-layer.dy / 2, double(tile.height()));
+            if (ox < 0)
+                ox += tile.width();
+            if (oy < 0)
+                oy += tile.height();
+            p.drawTiledPixmap(view, tile, QPointF(ox, oy));
         }
+        p.restore();
     }
 
-    // The pillar is many copies of the game's cloud and snowflake sprites, in layers that slide
-    // down at different speeds and offsets.
-    void drawBeam(QPainter &p, const Assets &a) const {
-        if (age < kBeamStart || age > kBeamEnd + 20)
-            return;
-        double alpha = smooth((age - kBeamStart) / 6.0) * (1 - smooth((age - kBeamEnd) / 20.0));
-        double head = screen.top() +
-                      (target.y() + 30 * scale - screen.top()) * smooth((age - kBeamStart) / 24.0);
-        double half = 75 * scale;
-        QPolygonF column;
-        column << QPointF(target.x() - half, screen.top())
-               << QPointF(target.x() + half, screen.top()) << QPointF(target.x() + half * .35, head)
-               << QPointF(target.x() - half * .35, head);
-        QPainterPath clip;
-        clip.addPolygon(column);
-        p.save();
-        p.setClipPath(clip);
-        double length = std::max(1.0, head - screen.top());
-        double span = length + 80 * scale;
-        for (int layer = 0; layer < 3; layer++) {
-            double speed = (9 + layer * 5) * scale / 2;
-            for (int lane = 0; lane < 6; lane++) {
-                double x =
-                    target.x() - half + (lane + .5) / 6 * 2 * half + ((layer * 13) % 7 - 3) * scale;
-                for (int row = 0; row < 8; row++) {
-                    double y = screen.top() +
-                               std::fmod(age * speed + row * span / 8 +
-                                             (lane * 29 + layer * 53) % 40 * scale,
-                                         span) -
-                               40 * scale;
-                    a.draw(p, "noelle_cloud", 0, QPointF(x, y), scale * (1.3 + layer * .25), false,
-                           alpha * .9);
-                }
+    // Three snowflakes a tick are released below the screen and accelerate upward while spinning.
+    // Each is drawn three times, the extra pair swinging out to either side.
+    void drawFlakes(QPainter &p, const Assets &a) const {
+        const double u = unit();
+        const QPointF origins[] = {{-45, 80}, {0, 120}, {45, 40}};
+        for (int born = kFlakeStart; born <= kFlakeEnd; born++) {
+            int t = age - born;
+            if (t < 0 || t >= kFlakeLife)
+                continue;
+            double siner = born / 2.0 + t;
+            double rise = std::sin(born / 2.0) * .5 * t - t * (t + 1.0);
+            for (const QPointF &o : origins) {
+                QPointF at(target.x() + o.x() * u, screen.bottom() + (o.y() - rise) * u);
+                double swing = std::sin(siner / 3) * 30 * u;
+                auto flake = [&](double dx, double spin) {
+                    double width = std::abs(spin);
+                    if (width < .03)
+                        return;
+                    a.draw(p, "noelle_flake", 0, QPointF(at.x() + dx, at.y()), 2 * u * width, false,
+                           1, 0, 1 / width);
+                };
+                flake(0, std::sin(siner));
+                flake(swing, std::sin(siner / 3));
+                flake(-swing, std::sin(siner / 3));
             }
         }
-        for (int i = 0; i < 70; i++) {
-            double lane = ((i * 7919) % 1000) / 1000.0;
-            double x = target.x() - half + lane * 2 * half;
-            double y = screen.top() + std::fmod(i * 131.0 + age * (8 + i % 6) * scale / 2, span);
-            double size = scale * (.35 + (i % 4) * .15);
-            a.draw(p, "noelle_flake", 0, QPointF(x, y), size, false, alpha);
-        }
-        p.restore();
     }
 
-    // The frozen target: a beveled ice block with the pointer caught inside.
-    void drawCrystal(QPainter &p) const {
-        if (age < kCrystal)
+    // The ice block pops in over the target and fades out with the storm.
+    void drawIce(QPainter &p, const Assets &a) const {
+        if (age < kFreeze)
             return;
-        double grow = smooth((age - kCrystal) / 7.0);
-        double alpha = 1 - smooth((age - 215) / 25.0);
-        double h = 100 * scale * grow, w = 76 * scale * grow;
-        if (h < 1)
-            return;
-        auto hexagon = [&](double sw, double sh) {
-            return std::array<QPointF, 6>{QPointF(target.x(), target.y() - sh / 2),
-                                          QPointF(target.x() + sw / 2, target.y() - sh / 4),
-                                          QPointF(target.x() + sw / 2, target.y() + sh / 4),
-                                          QPointF(target.x(), target.y() + sh / 2),
-                                          QPointF(target.x() - sw / 2, target.y() + sh / 4),
-                                          QPointF(target.x() - sw / 2, target.y() - sh / 4)};
-        };
-        const auto outer = hexagon(w, h);
-        const auto inner = hexagon(w * .68, h * .68);
-        // Bevel colors go around the block starting with the top-right edge.
-        const QColor bevel[6] = {QColor(228, 247, 255), QColor(120, 205, 245),
-                                 QColor(170, 226, 252), QColor(95, 190, 240),
-                                 QColor(110, 200, 245), QColor(200, 238, 255)};
-        p.save();
-        p.setOpacity(alpha);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(150, 215, 250));
-        p.drawPolygon(outer.data(), 6);
-        for (int i = 0; i < 6; i++) {
-            int next = (i + 1) % 6;
-            p.setBrush(bevel[i]);
-            p.drawPolygon(QPolygonF({outer[i], outer[next], inner[next], inner[i]}));
+        double pop = std::min(1.0, (age - kFreeze) / 4.0);
+        double fade = 1 - std::clamp((age - 150) / 40.0, 0.0, 1.0);
+        a.draw(p, "noelle_ice", 0, target, scale * (.7 + .3 * pop), false, fade * pop);
+        if (age - kFreeze < 4) {
+            p.fillRect(screen, QColor(255, 255, 255, int(70 * (4 - (age - kFreeze)) / 4.0)));
         }
-        QLinearGradient face(inner[5], inner[2]);
-        face.setColorAt(0, QColor(175, 228, 252));
-        face.setColorAt(1, QColor(125, 200, 245));
-        p.setBrush(face);
-        p.drawPolygon(inner.data(), 6);
-
-        // The pointer, frozen in place.
-        double u = h * .36;
-        QPointF origin(target.x() - u * .3, target.y() - u * .5);
-        QPolygonF arrow({{0, 0}, {0, .85}, {.2, .67}, {.34, 1.0}, {.5, .93}, {.37, .6}, {.62, .6}});
-        for (QPointF &point : arrow)
-            point = origin + point * u;
-        p.setBrush(QColor(70, 160, 225, 210));
-        p.drawPolygon(arrow);
-        p.restore();
     }
 };
