@@ -45,6 +45,8 @@ class Party : public QWidget {
     QRegion lastDirty, lastMask;
     QPointF cursorCache;
     bool pointerHeld = false;
+    QPoint heldAt;
+    QTimer pointerTimer;
     int warpStyle = 0; // 0 unknown, 1 Lua dispatcher, 2 legacy movecursor
     Pet *dragPet = nullptr;
     QPointF dragStart, dragOriginal;
@@ -96,6 +98,8 @@ class Party : public QWidget {
         show();
         setupTray();
         connect(&timer, &QTimer::timeout, this, [this] { step(); });
+        pointerTimer.setTimerType(Qt::PreciseTimer);
+        connect(&pointerTimer, &QTimer::timeout, this, [this] { pullPointerBack(); });
         timer.start(1000 / 30);
         updateMask();
     }
@@ -166,23 +170,29 @@ class Party : public QWidget {
     }
 
     // While Snowgrave has the pointer frozen it is hidden and kept on the ice block. Hiding works
-    // by covering the screen so our blank cursor shows; keeping it still needs a way to move it.
+    // by covering the screen so our blank cursor shows. Keeping it still means putting it back
+    // every few milliseconds, which is often enough that a moving hand barely gets anywhere.
     void holdPointer(bool hold, QPointF at = {}) {
-        if (hold != pointerHeld) {
-            pointerHeld = hold;
-            if (hold)
-                setCursor(Qt::BlankCursor);
-            else
-                unsetCursor();
-            updateMask();
-        }
-        if (!hold)
+        if (hold == pointerHeld)
             return;
-        QPoint global = (at + QPointF(screen->geometry().topLeft())).toPoint();
+        pointerHeld = hold;
+        if (hold) {
+            heldAt = (at + QPointF(screen->geometry().topLeft())).toPoint();
+            setCursor(Qt::BlankCursor);
+            pullPointerBack();
+            pointerTimer.start(8);
+        } else {
+            pointerTimer.stop();
+            unsetCursor();
+        }
+        updateMask();
+    }
+
+    void pullPointerBack() {
         if (qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"))
-            QCursor::setPos(global);
+            QCursor::setPos(heldAt);
         else
-            warpHyprlandCursor(global);
+            warpHyprlandCursor(heldAt);
     }
 
     // Hyprland's Lua configuration dropped the plain "movecursor" dispatcher, so try its
