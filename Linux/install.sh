@@ -41,6 +41,12 @@ for f in ('manifest.json','provenance.json','Tray.png'): shutil.copyfile(root/f,
 print('assets verified')
 PY
 
+# Noelle is optional: her sprites come from The Spriters Resource sheet, which you download yourself.
+NOELLE_SHEET="${NOELLE_SHEET:-${XDG_DATA_HOME:-$HOME/.local/share}/deltapet/noelle-sheet.png}"
+if [ -f "$NOELLE_SHEET" ]; then
+  python3 tools/noelle.py "$NOELLE_SHEET" "${XDG_DATA_HOME:-$HOME/.local/share}/deltapet/Resources"
+fi
+
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build build -j"$(nproc)"
 install -Dm755 build/deltapet "$HOME/.local/bin/deltapet"

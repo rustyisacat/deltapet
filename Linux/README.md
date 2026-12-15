@@ -35,6 +35,12 @@ While the party is hidden a small SOUL stays in the bottom-right corner. Click i
 
 Susie's Rude Buster steers toward the pointer until it hits it, leaves the screen or times out after eight seconds.
 
+## Noelle
+
+Noelle joins the party when her sprites are installed. Download the "Noelle (Chapter 1-4)" sheet from [The Spriters Resource](https://www.spriters-resource.com/pc_computer/deltarune/asset/110612/), save it as `~/.local/share/deltapet/noelle-sheet.png` and run `./install.sh` again. You can also run `tools/noelle.py SHEET.png` on its own. Without the sheet the app runs with the original three.
+
+Clicking Noelle casts Snowgrave: she raises her arms, ice pillars rise around the pointer and snow falls. `deltapet --snowgrave` triggers it from a script.
+
 ## Compositors
 
 - **Hyprland, sway, KDE:** a layer-shell overlay. Switching between on top and behind is immediate.

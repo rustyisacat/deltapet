@@ -30,6 +30,7 @@ class Party : public QWidget {
     Audio audio;
     std::vector<Pet> pets;
     std::vector<Bolt> bolts;
+    std::vector<Snowgrave> storms;
     QScreen *screen;
     QString resourcesDir;
     QRectF area;
@@ -78,10 +79,14 @@ class Party : public QWidget {
             setGeometry(screen->geometry());
         }
         updateArea();
-        int i = 0;
-        for (auto id : {"kris", "susie", "ralsei"})
+        std::vector<QString> ids = {"kris", "susie", "ralsei"};
+        if (assets.sprites.count("noelle_down"))
+            ids.push_back("noelle");
+        for (size_t i = 0; i < ids.size(); i++) {
+            double slot = double(i) - (ids.size() - 1) / 2.0;
             pets.emplace_back(
-                id, QPointF(area.left() + area.width() / 2 + (i++ - 1) * 90, area.bottom() - 80));
+                ids[i], QPointF(area.left() + area.width() / 2 + slot * 90, area.bottom() - 80));
+        }
         load();
         applyLayer();
         for (auto &p : pets)
@@ -164,7 +169,8 @@ class Party : public QWidget {
     }
 
     QRectF body(const Pet &p) const {
-        double w = (p.id == "susie" ? 30 : 24) * scale, h = (p.id == "susie" ? 43 : 41) * scale;
+        double w = (p.id == "susie" ? 30 : p.id == "noelle" ? 26 : 24) * scale;
+        double h = (p.id == "susie" ? 43 : p.id == "noelle" ? 48 : 41) * scale;
         return QRectF(p.feet.x() - w / 2, p.feet.y() - h, w, h);
     }
 
@@ -221,7 +227,10 @@ class Party : public QWidget {
         p.action = 0;
         p.walkLeft = 0;
         p.direction = "down";
-        audio.play(p.id == "susie" ? "charge" : p.id == "ralsei" ? "voice" : "select");
+        audio.play(p.id == "susie"    ? "charge"
+                   : p.id == "ralsei" ? "voice"
+                   : p.id == "noelle" ? "cast"
+                                      : "select");
     }
 
     void showParty() {
@@ -239,6 +248,7 @@ class Party : public QWidget {
             chooser = false;
             audio.setFire(false);
             bolts.clear();
+            storms.clear();
             lastDirty = QRegion();
             updateMask();
             update();
@@ -255,7 +265,8 @@ class Party : public QWidget {
         } else {
             int i = 0;
             for (auto &p : pets) {
-                p.feet = p.home = clampPt(c + QPointF((i++ - 1) * 45 * scale, 0));
+                double slot = i++ - (pets.size() - 1) / 2.0;
+                p.feet = p.home = clampPt(c + QPointF(slot * 45 * scale, 0));
                 p.action = -1;
             }
         }
@@ -298,6 +309,7 @@ class Party : public QWidget {
         rest = !rest;
         audio.stopOneShots();
         bolts.clear();
+        storms.clear();
         for (auto &p : pets)
             p.action = -1;
         if (rest) {
@@ -323,15 +335,16 @@ class Party : public QWidget {
         for (auto &p : pets)
             if (p.enabled)
                 en.push_back(&p);
-        auto order = [](Pet *p) { return p->id == "kris" ? 0 : p->id == "ralsei" ? 1 : 2; };
+        auto order = [](Pet *p) {
+            return p->id == "kris" ? 0 : p->id == "ralsei" ? 1 : p->id == "noelle" ? 2 : 3;
+        };
         std::sort(en.begin(), en.end(), [&](Pet *a, Pet *b) { return order(a) < order(b); });
+        static const std::vector<std::vector<double>> columns = {
+            {0}, {-33, 33}, {-33, 0, 33}, {-42, -14, 14, 42}};
         for (size_t i = 0; i < en.size(); i++) {
-            double x = en.size() == 1   ? 0
-                       : en.size() == 2 ? (i == 0 ? -33 : 33)
-                       : i == 0         ? -33
-                       : i == 1         ? 0
-                                        : 33;
-            en[i]->feet = fireCenter + QPointF(x * scale, x == 0 ? -25 * scale : -8 * scale);
+            double x = columns[en.size() - 1][i];
+            bool back = x == 0 || (en.size() == 4 && (i == 1 || i == 2));
+            en[i]->feet = fireCenter + QPointF(x * scale, back ? -25 * scale : -8 * scale);
         }
         QRectF b = campBounds();
         double dx = b.width() > area.width()
@@ -406,7 +419,7 @@ class Party : public QWidget {
                     }
                     if (t >= 63)
                         p.action = -1;
-                } else {
+                } else if (p.id == "ralsei") {
                     for (int v : {2, 4, 6, 10, 12, 14})
                         if (t == v)
                             audio.play("voice");
@@ -416,6 +429,8 @@ class Party : public QWidget {
                         audio.play("heal");
                     if (t >= 65)
                         p.action = -1;
+                } else {
+                    snowgraveStep(p, t);
                 }
             } else if (!rest && !paused) {
                 if (p.wait-- > 0)
@@ -448,6 +463,11 @@ class Party : public QWidget {
                 }
             }
         }
+        for (auto &st : storms)
+            st.age++;
+        storms.erase(std::remove_if(storms.begin(), storms.end(),
+                                    [](const Snowgrave &st) { return st.finished(); }),
+                     storms.end());
         if (!bolts.empty()) {
             QPointF target = cursor();
             for (auto &b : bolts) {
@@ -488,10 +508,29 @@ class Party : public QWidget {
                                   QSizeF(120 * scale, 120 * scale)));
             r |= br.toAlignedRect();
         }
+        for (auto &st : storms)
+            r |= st.bounds().toAlignedRect();
         if (chooser)
             r |= chooserRect().toAlignedRect().adjusted(-4, -4, 4, 4);
         return r;
     }
+    // Noelle: ready pose, arms out, then pillars of ice at the pointer.
+    void snowgraveStep(Pet &p, int t) {
+        if (t == 1)
+            audio.play("cast");
+        if (t < 30 && t % 3 == 1)
+            p.aim = cursor();
+        if (t == 30) {
+            p.aim = cursor();
+            storms.emplace_back(p.aim, scale);
+            audio.play("swing");
+        }
+        if (t == 38)
+            audio.play("hit");
+        if (t >= 75)
+            p.action = -1;
+    }
+
     void invalidate() {
         QRegion now = dirtyRegion();
         update(now | lastDirty);
@@ -520,6 +559,8 @@ class Party : public QWidget {
                          [](Pet *a, Pet *b) { return a->feet.y() < b->feet.y(); });
         for (auto *pt : order)
             drawPet(p, *pt);
+        for (auto &st : storms)
+            st.draw(p, assets);
         for (auto &b : bolts)
             b.draw(p, assets);
         if (chooser)
@@ -551,9 +592,14 @@ class Party : public QWidget {
                 key = (t < 35 || t >= 63) ? "susie_ready" : "susie_cast";
                 f = t < 35 ? t / 5 % 4 : t >= 63 ? 0 : (t - 35) / 2;
                 flip = pet.side < 0;
-            } else {
+            } else if (pet.id == "ralsei") {
                 key = t < 28 ? "ralsei_blush" : t < 36 ? "ralsei_ready" : "ralsei_cast";
                 f = t < 28 ? 0 : t < 36 ? (t - 28) / 2 : std::min(10, (t - 36) / 2);
+            } else {
+                bool casting = t >= 14 && t < 60;
+                key = casting ? "noelle_cast" : "noelle_ready";
+                f = casting ? std::min(3, (t - 14) / 5) : 0;
+                flip = pet.aim.x() < pet.feet.x();
             }
         }
         assets.draw(p, key, f, feet, scale, flip);
@@ -699,10 +745,11 @@ class Party : public QWidget {
     }
 
     QRectF colRect(int i) const {
-        return QRectF(chooserPos + QPointF(9 + i * 96, 3), QSizeF(96, 100));
+        double width = 288.0 / pets.size();
+        return QRectF(chooserPos + QPointF(9 + i * width, 3), QSizeF(width, 100));
     }
     QRectF checkRect(int i) const {
-        return QRectF(chooserPos + QPointF(9 + i * 96 + 41, 108), QSizeF(14, 14));
+        return QRectF(colRect(i).center().x() - 7, chooserPos.y() + 108, 14, 14);
     }
     QRectF footRect(int i) const {
         return QRectF(chooserPos + QPointF(9 + i * 57.6, 132), QSizeF(57.6, 45));
@@ -714,15 +761,18 @@ class Party : public QWidget {
         p.setPen(QPen(Qt::white, 3));
         p.setBrush(Qt::NoBrush);
         p.drawRect(box.adjusted(1.5, 1.5, -1.5, -1.5));
-        for (int i = 0; i < 3; i++) {
+        for (size_t i = 0; i < pets.size(); i++) {
             Pet &pt = pets[i];
             QRectF c = colRect(i);
             if (hover == i) {
                 p.setPen(QPen(QColor(255, 255, 255, 90), 2));
                 p.drawRect(c.adjusted(2, 2, -2, -2));
             }
-            assets.draw(p, pt.id + "_face", 0, c.topLeft() + QPointF(48, 71), 2);
-            assets.draw(p, pt.id + "_name", 0, c.topLeft() + QPointF(48, 89), 1);
+            // Full portraits (Noelle's) are drawn at their own size, small icons at double size.
+            bool portrait = assets.sprites.at(pt.id + "_face")[0].img.width() > 40;
+            assets.draw(p, pt.id + "_face", 0,
+                        QPointF(c.center().x(), c.top() + (portrait ? 44 : 71)), portrait ? 1 : 2);
+            assets.draw(p, pt.id + "_name", 0, QPointF(c.center().x(), c.top() + 89), 1);
             QRectF cb = checkRect(i);
             p.setPen(QPen(Qt::white, 2));
             p.setBrush(Qt::black);
@@ -778,7 +828,7 @@ class Party : public QWidget {
     }
 
     int chooserHit(QPointF pt) const {
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < int(pets.size()); i++) {
             if (checkRect(i).adjusted(-4, -4, 4, 4).contains(pt))
                 return 20 + i;
             if (colRect(i).contains(pt))
@@ -796,7 +846,7 @@ class Party : public QWidget {
             return;
         }
         int h = chooserHit(pt);
-        if (h >= 0 && h < 3) {
+        if (h >= 0 && h < 10) {
             for (auto &o : pets)
                 o.enabled = (&o == &pets[h]);
             audio.stopOneShots();
@@ -1025,7 +1075,11 @@ class Party : public QWidget {
                 syncTray();
         } else if (c == "all")
             restoreAll();
-        else if (c == "buster") {
+        else if (c == "snowgrave") {
+            for (auto &p : pets)
+                if (p.id == "noelle" && p.enabled)
+                    attack(p);
+        } else if (c == "buster") {
             for (auto &p : pets)
                 if (p.id == "susie" && p.enabled)
                     attack(p);
