@@ -29,6 +29,10 @@ CAST = [(1120, x, 46, 37) for x in (80, 122, 164, 206)]
 ICE = [(1171, x, 52, 49) for x in (101, 155, 209, 263, 317)]
 FLAKE = [(1498, 334, 46, 46)]
 FACE = (2931, 5, 62, 54)
+# Snowgrave's two snow tiles (background-sized, drawn tiled on the screen).
+SNOW_TILES = {"noelle_snow_small": (1498, 135, 69, 60), "noelle_snow_big": (1498, 265, 64, 64)}
+# The portrait is cropped to the head so it lines up with the other characters' icons.
+FACE_ROWS = 50
 
 # Noelle stands in the left half of the ice frames; everything right of this is crystal.
 ICE_FIRST_COLUMN = 28
@@ -155,7 +159,7 @@ def main():
     sprites["noelle_flake"] = write_animation(root, "noelle_flake", [flake])
     sprites["noelle_flake"][0].update(x=flake.width // 2, y=flake.height // 2)
 
-    face = cut(sheet, FACE).convert("RGBA")
+    face = cut(sheet, FACE).convert("RGBA").crop((0, 0, FACE[3], FACE_ROWS))
     face_pixels = face.load()
     for y in range(face.height):
         for x in range(face.width):
@@ -168,6 +172,13 @@ def main():
     sprites["noelle_face"] = [
         {"file": "sprites/noelle_face/00.png", "x": face.width // 2, "y": face.height // 2}
     ]
+
+    for key, box in SNOW_TILES.items():
+        tile = cut(sheet, box)
+        directory = root / "sprites" / key
+        directory.mkdir(parents=True, exist_ok=True)
+        tile.save(directory / "00.png")
+        sprites[key] = [{"file": f"sprites/{key}/00.png", "x": 0, "y": 0}]
 
     name = name_image()
     directory = root / "sprites" / "noelle_name"

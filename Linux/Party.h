@@ -587,6 +587,33 @@ class Party : public QWidget {
             drawChooser(p);
     }
 
+    // White crosses and plus signs drifting off Noelle while she gathers the spell.
+    void drawCastSparkles(QPainter &p, QPointF feet, int t) {
+        for (int i = 0; i < 9; i++) {
+            int age = (t + i * 5) % 30;
+            double x = ((i * 7919) % 61 - 30) * scale;
+            double y = (-20 - (i * 104729) % 41 - age * .6) * scale;
+            QPointF at = feet + QPointF(x, y);
+            double u = scale;
+            QColor color(255, 255, 255, int(255 * (1 - age / 30.0)));
+            auto dot = [&](double dx, double dy) {
+                p.fillRect(QRectF(at.x() + dx * u, at.y() + dy * u, u, u), color);
+            };
+            dot(0, 0);
+            if (i % 2) {
+                dot(-1, -1);
+                dot(1, -1);
+                dot(-1, 1);
+                dot(1, 1);
+            } else {
+                dot(-1, 0);
+                dot(1, 0);
+                dot(0, -1);
+                dot(0, 1);
+            }
+        }
+    }
+
     void drawPet(QPainter &p, Pet &pet) {
         QString key = pet.id + "_" + pet.direction;
         int f = pet.walkLeft > 0 ? pet.tick / 5 % 4 : 0;
@@ -634,6 +661,8 @@ class Party : public QWidget {
                                            -46 * scale + std::sin(angle) * r),
                             scale, false, .85);
             }
+        if (pet.id == "noelle" && t >= 14 && t < 66)
+            drawCastSparkles(p, feet, t);
         if (pet.id == "ralsei" && t >= 44 && t < 64)
             for (int i = 0; i < 10; i++) {
                 int age = t - 44 - i / 2;
@@ -790,8 +819,8 @@ class Party : public QWidget {
             }
             // Full portraits (Noelle's) are drawn at their own size, small icons at double size.
             bool portrait = assets.sprites.at(pt.id + "_face")[0].img.width() > 40;
-            assets.draw(p, pt.id + "_face", 0,
-                        QPointF(c.center().x(), c.top() + (portrait ? 44 : 71)), portrait ? 1 : 2);
+            assets.draw(p, pt.id + "_face", 0, QPointF(c.center().x(), c.top() + 71),
+                        portrait ? 1 : 2);
             assets.draw(p, pt.id + "_name", 0, QPointF(c.center().x(), c.top() + 89), 1);
             QRectF cb = checkRect(i);
             p.setPen(QPen(Qt::white, 2));
