@@ -124,33 +124,6 @@
         "y": 45
       }
     ],
-    "noelle_ice": [
-      {
-        "file": "sprites/noelle_ice/00.png",
-        "x": 11,
-        "y": 51
-      },
-      {
-        "file": "sprites/noelle_ice/01.png",
-        "x": 12,
-        "y": 51
-      },
-      {
-        "file": "sprites/noelle_ice/02.png",
-        "x": 10,
-        "y": 51
-      },
-      {
-        "file": "sprites/noelle_ice/03.png",
-        "x": 10,
-        "y": 51
-      },
-      {
-        "file": "sprites/noelle_ice/04.png",
-        "x": 10,
-        "y": 51
-      }
-    ],
     "noelle_flake": [
       {
         "file": "sprites/noelle_flake/00.png",
@@ -172,16 +145,16 @@
         "y": 2
       }
     ],
-    "noelle_snow_small": [
+    "noelle_cloud": [
       {
-        "file": "sprites/noelle_snow_small/00.png",
-        "x": 0,
-        "y": 0
+        "file": "sprites/noelle_cloud/00.png",
+        "x": 25,
+        "y": 13
       }
     ],
-    "noelle_snow_big": [
+    "noelle_snow": [
       {
-        "file": "sprites/noelle_snow_big/00.png",
+        "file": "sprites/noelle_snow/00.png",
         "x": 0,
         "y": 0
       }

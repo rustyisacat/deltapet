@@ -10,6 +10,7 @@
 #include <QRectF>
 #include <QString>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -129,7 +130,7 @@ struct Snowgrave {
             smooth(age / 14.0) * (1 - smooth((age - kFadeStart) / double(kLength - kFadeStart)));
         drawSky(p, k);
         drawSnow(p, a, k);
-        drawBeam(p);
+        drawBeam(p, a);
         drawCrystal(p);
     }
 
@@ -146,27 +147,28 @@ struct Snowgrave {
             p.fillRect(screen, QColor(255, 255, 255, int(140 * (8 - age) / 8.0)));
     }
 
+    // The large snow tile, laid over the screen twice at different offsets and speeds.
     void drawSnow(QPainter &p, const Assets &a, double k) const {
+        const QPixmap &tile = a.sprites.at("noelle_snow")[0].img;
         struct Layer {
-            const char *key;
-            double dx, dy;
+            double offsetX, offsetY, dx, dy;
         };
-        for (const Layer &layer :
-             {Layer{"noelle_snow_small", -.7, 2.0}, Layer{"noelle_snow_big", -1.1, 3.2}}) {
-            const QPixmap &tile = a.sprites.at(layer.key)[0].img;
+        for (const Layer &layer : {Layer{0, 0, -.8, 2.4}, Layer{31, 17, -1.4, 3.6}}) {
             p.save();
             p.setOpacity(.95 * k);
             p.scale(scale, scale);
             QRectF view(screen.left() / scale, screen.top() / scale, screen.width() / scale,
                         screen.height() / scale);
-            double sx = std::fmod(-age * layer.dx, double(tile.width()));
-            double sy = std::fmod(-age * layer.dy, double(tile.height()));
+            double sx = std::fmod(layer.offsetX - age * layer.dx, double(tile.width()));
+            double sy = std::fmod(layer.offsetY - age * layer.dy, double(tile.height()));
             p.drawTiledPixmap(view, tile, QPointF(sx, sy));
             p.restore();
         }
     }
 
-    void drawBeam(QPainter &p) const {
+    // The pillar is many copies of the game's cloud and snowflake sprites, in layers that slide
+    // down at different speeds and offsets.
+    void drawBeam(QPainter &p, const Assets &a) const {
         if (age < kBeamStart || age > kBeamEnd + 20)
             return;
         double alpha = smooth((age - kBeamStart) / 6.0) * (1 - smooth((age - kBeamEnd) / 20.0));
@@ -177,59 +179,85 @@ struct Snowgrave {
         column << QPointF(target.x() - half, screen.top())
                << QPointF(target.x() + half, screen.top()) << QPointF(target.x() + half * .35, head)
                << QPointF(target.x() - half * .35, head);
-        QLinearGradient fill(target.x() - half, 0, target.x() + half, 0);
-        fill.setColorAt(0, QColor(40, 110, 255, int(190 * alpha)));
-        fill.setColorAt(.5, QColor(170, 225, 255, int(240 * alpha)));
-        fill.setColorAt(1, QColor(40, 110, 255, int(190 * alpha)));
+        QPainterPath clip;
+        clip.addPolygon(column);
         p.save();
-        p.setPen(Qt::NoPen);
-        p.setBrush(fill);
-        p.drawPolygon(column);
-        p.setClipPath([&] {
-            QPainterPath path;
-            path.addPolygon(column);
-            return path;
-        }());
+        p.setClipPath(clip);
         double length = std::max(1.0, head - screen.top());
-        for (int i = 0; i < 90; i++) {
+        double span = length + 80 * scale;
+        for (int layer = 0; layer < 3; layer++) {
+            double speed = (9 + layer * 5) * scale / 2;
+            for (int lane = 0; lane < 6; lane++) {
+                double x =
+                    target.x() - half + (lane + .5) / 6 * 2 * half + ((layer * 13) % 7 - 3) * scale;
+                for (int row = 0; row < 8; row++) {
+                    double y = screen.top() +
+                               std::fmod(age * speed + row * span / 8 +
+                                             (lane * 29 + layer * 53) % 40 * scale,
+                                         span) -
+                               40 * scale;
+                    a.draw(p, "noelle_cloud", 0, QPointF(x, y), scale * (1.3 + layer * .25), false,
+                           alpha * .9);
+                }
+            }
+        }
+        for (int i = 0; i < 70; i++) {
             double lane = ((i * 7919) % 1000) / 1000.0;
             double x = target.x() - half + lane * 2 * half;
-            double y = screen.top() + std::fmod(i * 131.0 + age * (12 + i % 5) * scale / 2, length);
-            double size = (1 + i % 3) * scale;
-            p.fillRect(QRectF(x, y, size, size * 2), QColor(255, 255, 255, int(220 * alpha)));
+            double y = screen.top() + std::fmod(i * 131.0 + age * (8 + i % 6) * scale / 2, span);
+            double size = scale * (.35 + (i % 4) * .15);
+            a.draw(p, "noelle_flake", 0, QPointF(x, y), size, false, alpha);
         }
         p.restore();
     }
 
+    // The frozen target: a beveled ice block with the pointer caught inside.
     void drawCrystal(QPainter &p) const {
         if (age < kCrystal)
             return;
         double grow = smooth((age - kCrystal) / 7.0);
         double alpha = 1 - smooth((age - 215) / 25.0);
-        double h = 74 * scale * grow, w = 56 * scale * grow;
+        double h = 100 * scale * grow, w = 76 * scale * grow;
         if (h < 1)
             return;
-        QPointF c = target;
         auto hexagon = [&](double sw, double sh) {
-            return QPolygonF(
-                {QPointF(c.x(), c.y() - sh / 2), QPointF(c.x() + sw / 2, c.y() - sh / 4),
-                 QPointF(c.x() + sw / 2, c.y() + sh / 4), QPointF(c.x(), c.y() + sh / 2),
-                 QPointF(c.x() - sw / 2, c.y() + sh / 4), QPointF(c.x() - sw / 2, c.y() - sh / 4)});
+            return std::array<QPointF, 6>{QPointF(target.x(), target.y() - sh / 2),
+                                          QPointF(target.x() + sw / 2, target.y() - sh / 4),
+                                          QPointF(target.x() + sw / 2, target.y() + sh / 4),
+                                          QPointF(target.x(), target.y() + sh / 2),
+                                          QPointF(target.x() - sw / 2, target.y() + sh / 4),
+                                          QPointF(target.x() - sw / 2, target.y() - sh / 4)};
         };
+        const auto outer = hexagon(w, h);
+        const auto inner = hexagon(w * .68, h * .68);
+        // Bevel colors go around the block starting with the top-right edge.
+        const QColor bevel[6] = {QColor(228, 247, 255), QColor(120, 205, 245),
+                                 QColor(170, 226, 252), QColor(95, 190, 240),
+                                 QColor(110, 200, 245), QColor(200, 238, 255)};
         p.save();
         p.setOpacity(alpha);
-        QLinearGradient body(c.x(), c.y() - h / 2, c.x(), c.y() + h / 2);
-        body.setColorAt(0, QColor(170, 235, 255));
-        body.setColorAt(1, QColor(80, 175, 240));
-        p.setPen(QPen(QColor(25, 60, 150), 2 * scale, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
-        p.setBrush(body);
-        p.drawPolygon(hexagon(w, h));
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(215, 245, 255, 190));
-        p.drawPolygon(hexagon(w * .55, h * .55));
-        p.setPen(QPen(QColor(255, 255, 255, 160), scale));
-        for (const QPointF &corner : hexagon(w, h))
-            p.drawLine(c, corner);
+        p.setBrush(QColor(150, 215, 250));
+        p.drawPolygon(outer.data(), 6);
+        for (int i = 0; i < 6; i++) {
+            int next = (i + 1) % 6;
+            p.setBrush(bevel[i]);
+            p.drawPolygon(QPolygonF({outer[i], outer[next], inner[next], inner[i]}));
+        }
+        QLinearGradient face(inner[5], inner[2]);
+        face.setColorAt(0, QColor(175, 228, 252));
+        face.setColorAt(1, QColor(125, 200, 245));
+        p.setBrush(face);
+        p.drawPolygon(inner.data(), 6);
+
+        // The pointer, frozen in place.
+        double u = h * .36;
+        QPointF origin(target.x() - u * .3, target.y() - u * .5);
+        QPolygonF arrow({{0, 0}, {0, .85}, {.2, .67}, {.34, 1.0}, {.5, .93}, {.37, .6}, {.62, .6}});
+        for (QPointF &point : arrow)
+            point = origin + point * u;
+        p.setBrush(QColor(70, 160, 225, 210));
+        p.drawPolygon(arrow);
         p.restore();
     }
 };

@@ -26,16 +26,13 @@ WALK = {
 SIT = [(1228, 73, 46, 23)]
 READY = [(1171, 47, 52, 49)]
 CAST = [(1120, x, 46, 37) for x in (80, 122, 164, 206)]
-ICE = [(1171, x, 52, 49) for x in (101, 155, 209, 263, 317)]
-FLAKE = [(1498, 334, 46, 46)]
+FLAKE = [(1498, 334, 46, 46)]  # the snowflake
+CLOUD = [(1498, 385, 50, 50)]  # blue cloud with white streaks
 FACE = (2931, 5, 62, 54)
-# Snowgrave's two snow tiles (background-sized, drawn tiled on the screen).
-SNOW_TILES = {"noelle_snow_small": (1498, 135, 69, 60), "noelle_snow_big": (1498, 265, 64, 64)}
+# Snowgrave's large snow tile, drawn tiled over the screen.
+SNOW_TILES = {"noelle_snow": (1498, 265, 64, 64)}
 # The portrait is cropped to the head so it lines up with the other characters' icons.
 FACE_ROWS = 50
-
-# Noelle stands in the left half of the ice frames; everything right of this is crystal.
-ICE_FIRST_COLUMN = 28
 
 NAME_GLYPHS = {
     "N": ["#..#", "##.#", "#.##", "#..#", "#..#"],
@@ -133,31 +130,13 @@ def main():
         padded.append(canvas)
     sprites["noelle_cast"] = write_animation(root, "noelle_cast", padded, anchor)
 
-    crystals = []
-    for box in ICE:
-        cell = cut(sheet, box)
-        canvas = Image.new("RGBA", cell.size, (0, 0, 0, 0))
-        canvas.paste(cell.crop((ICE_FIRST_COLUMN, 0, cell.width, cell.height)), (ICE_FIRST_COLUMN, 0))
-        crystals.append(canvas)
-    frames, left, top = trim_all(crystals)
-    directory = root / "sprites" / "noelle_ice"
-    directory.mkdir(parents=True, exist_ok=True)
-    sprites["noelle_ice"] = []
-    for index, frame in enumerate(frames):
-        # Every crystal grows from the same base, so each frame is anchored at its bottom middle.
-        bounds = frame.getbbox()
-        frame.save(directory / f"{index:02d}.png")
-        sprites["noelle_ice"].append(
-            {
-                "file": f"sprites/noelle_ice/{index:02d}.png",
-                "x": round((bounds[0] + bounds[2]) / 2),
-                "y": frame.height - 1,
-            }
-        )
-
     flake = cut(sheet, FLAKE[0])
     sprites["noelle_flake"] = write_animation(root, "noelle_flake", [flake])
     sprites["noelle_flake"][0].update(x=flake.width // 2, y=flake.height // 2)
+
+    cloud = cut(sheet, CLOUD[0])
+    sprites["noelle_cloud"] = write_animation(root, "noelle_cloud", [cloud])
+    sprites["noelle_cloud"][0].update(x=sprites["noelle_cloud"][0]["x"], y=sprites["noelle_cloud"][0]["y"] // 2)
 
     face = cut(sheet, FACE).convert("RGBA").crop((0, 0, FACE[3], FACE_ROWS))
     face_pixels = face.load()
