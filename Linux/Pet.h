@@ -43,15 +43,25 @@ struct Bolt {
         angle += clamp(diff / 3, -.3, .3);
         double sp = std::min(12 + 1.2 * flightTicks, 44.0) * scale / 2;
         flightTicks++;
-        auto finish = [&](QPointF at) { path.push_back({at, angle}); hitIdx = int(path.size()) - 1; };
-        if (len(target - pos) <= std::max(sp, 14 * scale)) { finish(target); return; }
+        auto finish = [&](QPointF at) {
+            path.push_back({at, angle});
+            hitIdx = int(path.size()) - 1;
+        };
+        if (len(target - pos) <= std::max(sp, 14 * scale)) {
+            finish(target);
+            return;
+        }
         pos += QPointF(std::cos(angle), std::sin(angle)) * sp;
         QRectF inner = bounds.adjusted(0, 0, -1, -1);
         if (!inner.contains(pos)) {
-            finish(QPointF(clamp(pos.x(), inner.left(), inner.right()), clamp(pos.y(), inner.top(), inner.bottom())));
+            finish(QPointF(clamp(pos.x(), inner.left(), inner.right()),
+                           clamp(pos.y(), inner.top(), inner.bottom())));
             return;
         }
-        if (flightTicks > 240) { finish(pos); return; }  // never lets one orbit forever
+        if (flightTicks > 240) {
+            finish(pos);
+            return;
+        } // never lets one orbit forever
         path.push_back({pos, angle});
     }
 
@@ -62,16 +72,19 @@ struct Bolt {
             double alpha = std::min(1.0, .25 * (i + 1)) - .2 - .04 * ag - .07 * hit;
             double height = (1.7 - .1 * ag) * std::pow(.9, hit);
             if (alpha > 0 && height > 0)
-                a.draw(p, "beam", 4 + ag / 2, path[i].first, scale, false, alpha, path[i].second, height / 2);
+                a.draw(p, "beam", 4 + ag / 2, path[i].first, scale, false, alpha, path[i].second,
+                       height / 2);
         }
         if (age < arrival())
-            a.draw(p, "beam", age, path[age].first, scale, false, std::min(1.0, .25 * (age + 1)), path[age].second);
+            a.draw(p, "beam", age, path[age].first, scale, false, std::min(1.0, .25 * (age + 1)),
+                   path[age].second);
         else
             for (double damping : {.75, .8}) {
                 double radius = 12.5 * scale * (1 - std::pow(damping, hit)) / (1 - damping);
                 for (int i = 0; i < 4; i++) {
                     double angle = kPi / 4 + kPi / 2 * i;
-                    QPointF pt = path.back().first + QPointF(std::cos(angle), std::sin(angle)) * radius;
+                    QPointF pt =
+                        path.back().first + QPointF(std::cos(angle), std::sin(angle)) * radius;
                     p.save();
                     p.translate(pt);
                     p.rotate(angle * 180 / kPi);

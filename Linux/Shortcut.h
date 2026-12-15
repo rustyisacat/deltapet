@@ -13,7 +13,7 @@
 // (KDE, GNOME 48+, Hyprland). Where the portal is missing this silently does nothing.
 class GlobalShortcut : public QObject {
     Q_OBJECT
-public:
+  public:
     explicit GlobalShortcut(QObject *parent = nullptr) : QObject(parent) {
         struct Registered {
             Registered() {
@@ -35,14 +35,16 @@ public:
                     SLOT(activated(QDBusObjectPath, QString, qulonglong, QVariantMap)));
 
         QDBusMessage create = QDBusMessage::createMethodCall(service, path, iface, "CreateSession");
-        create << QVariantMap{{"handle_token", "deltapet_req"}, {"session_handle_token", "deltapet"}};
+        create << QVariantMap{{"handle_token", "deltapet_req"},
+                              {"session_handle_token", "deltapet"}};
         bus.call(create, QDBus::NoBlock);
 
         QTimer::singleShot(1500, this, [=] {
-            QDBusMessage bind = QDBusMessage::createMethodCall(service, path, iface, "BindShortcuts");
-            QList<Shortcut> list{{"toggle",
-                                  {{"description", "Hide / show DeltaPet"},
-                                   {"preferred_trigger", "LOGO+ALT+d"}}}};
+            QDBusMessage bind =
+                QDBusMessage::createMethodCall(service, path, iface, "BindShortcuts");
+            QList<Shortcut> list{
+                {"toggle",
+                 {{"description", "Hide / show DeltaPet"}, {"preferred_trigger", "LOGO+ALT+d"}}}};
             bind << QVariant::fromValue(QDBusObjectPath(session)) << QVariant::fromValue(list)
                  << QString() << QVariantMap{{"handle_token", "deltapet_bind"}};
             QDBusConnection::sessionBus().call(bind, QDBus::NoBlock);
@@ -54,10 +56,10 @@ public:
         QVariantMap props;
     };
 
-signals:
+  signals:
     void triggered();
 
-private slots:
+  private slots:
     void activated(QDBusObjectPath, QString id, qulonglong, QVariantMap) {
         if (id == "toggle")
             emit triggered();

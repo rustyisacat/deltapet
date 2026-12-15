@@ -15,9 +15,11 @@ struct Audio {
     QObject *parent;
     Audio(const Assets &a, QObject *par) : assets(a), parent(par) {}
     void play(const QString &name) {
-        if (muted) return;
+        if (muted)
+            return;
         auto it = assets.sounds.find(name);
-        if (it == assets.sounds.end()) return;
+        if (it == assets.sounds.end())
+            return;
         auto *s = new QSoundEffect(parent);
         s->setSource(QUrl::fromLocalFile(it->second));
         s->setVolume(.65);
@@ -32,10 +34,15 @@ struct Audio {
     }
     void setFire(bool enabled) {
         if (!enabled || muted || fireMuted) {
-            if (fire) { fire->stop(); fire->deleteLater(); fire = nullptr; }
+            if (fire) {
+                fire->stop();
+                fire->deleteLater();
+                fire = nullptr;
+            }
             return;
         }
-        if (fire) return;
+        if (fire)
+            return;
         fire = new QSoundEffect(parent);
         fire->setSource(QUrl::fromLocalFile(assets.sounds.at("fire")));
         fire->setVolume(.45);
@@ -45,7 +52,16 @@ struct Audio {
     void stopOneShots() {
         auto copy = playing;
         playing.clear();
-        for (auto *s : copy) { s->stop(); s->deleteLater(); }
+        for (auto *s : copy) {
+            s->stop();
+            s->deleteLater();
+        }
     }
-    void setMuted(bool m) { muted = m; if (m) { stopOneShots(); setFire(false); } }
+    void setMuted(bool m) {
+        muted = m;
+        if (m) {
+            stopOneShots();
+            setFire(false);
+        }
+    }
 };

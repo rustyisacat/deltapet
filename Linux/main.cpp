@@ -28,8 +28,7 @@ static QString findResources() {
 static QScreen *chooseScreen() {
     QString wanted = qEnvironmentVariable("DELTAPET_SCREEN");
     if (wanted.isEmpty()) {
-        const auto monitors =
-            QJsonDocument::fromJson(hyprRequest("j/monitors").toUtf8()).array();
+        const auto monitors = QJsonDocument::fromJson(hyprRequest("j/monitors").toUtf8()).array();
         for (const auto &monitor : monitors) {
             if (monitor.toObject()["focused"].toBool())
                 wanted = monitor.toObject()["name"].toString();
@@ -88,8 +87,7 @@ int main(int argc, char **argv) {
 
     Party party(chooseScreen(), resources, layerShell);
     GlobalShortcut shortcut;
-    QObject::connect(&shortcut, &GlobalShortcut::triggered, &party,
-                     [&] { party.toggleVisible(); });
+    QObject::connect(&shortcut, &GlobalShortcut::triggered, &party, [&] { party.toggleVisible(); });
 
     QLocalServer::removeServer(socketName);
     QLocalServer server;
