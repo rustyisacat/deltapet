@@ -5,6 +5,7 @@ Kris, Susie and Ralsei walk around your desktop. Pick a companion, drag them som
 **[Install for Windows or Mac](https://rlaope.github.io/deltapet/)** · [Releases and checksums](https://github.com/rlaope/deltapet/releases)
 
 - **Windows 10/11 x64** — Run the installer, then double-click DeltaPet on your desktop. Launching it again brings back a hidden party.
+- **Linux** — Build it from [`Linux/`](Linux/README.md) with `Linux/install.sh`. It targets Hyprland, sway, KDE, GNOME and X11.
 - **Apple Silicon** — Use the standard Mac download (macOS 13 or later). This universal app also runs on Intel Macs with macOS 13 or later.
 - **Intel Mac** — Use the [Intel download](https://github.com/rlaope/deltapet/releases/download/v1.3.1/DeltaPet-Intel-Mac.dmg) for macOS 10.15 Catalina or later.
 
@@ -17,6 +18,8 @@ The Windows installer is unsigned. The Mac build is ad hoc signed and has no App
 Click Kris to swing, Susie to charge and cast Rude Buster toward your pointer, or Ralsei to blush and heal. Hold and drag to move a character. Right-click for portraits and party checkboxes. Click the flame to gather or leave camp, and the speaker to toggle just the fire sound. Drag a seated character to move the group.
 
 ## Development
+
+The Linux build lives in `Linux/` and has its own [README](Linux/README.md).
 
 Game assets are distributed inside the application. For local builds, copy the authorized app's Resources folder into this directory (on Mac, use DeltaPet.app/Contents/Resources). The packaging script verifies the sprite and sound hashes before staging them.
 

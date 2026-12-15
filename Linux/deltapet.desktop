@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=DeltaPet
+Comment=DELTARUNE desktop companions
+Exec=sh -c "exec $HOME/.local/bin/deltapet"
+Icon=applications-games
+Categories=Game;
+Actions=Toggle;Gather;Party;
+
+X-GNOME-Autostart-enabled=true
+
+[Desktop Action Toggle]
+Name=Hide / show
+Exec=sh -c "$HOME/.local/bin/deltapet --toggle"
+
+[Desktop Action Gather]
+Name=Gather friends
+Exec=sh -c "$HOME/.local/bin/deltapet --gather"
+
+[Desktop Action Party]
+Name=Bring back whole party
+Exec=sh -c "$HOME/.local/bin/deltapet --all"
