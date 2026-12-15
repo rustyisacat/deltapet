@@ -37,7 +37,7 @@ Susie's Rude Buster steers toward the pointer until it hits it, leaves the scree
 
 ## Noelle
 
-Noelle is the fourth party member. Her sprites and the Snowgrave sound are in `noelle/`, and `install.sh` adds them to the resources. Clicking her casts Snowgrave, built the way the game builds it: a pale-to-blue wash over the screen, the snow tile scrolling across twice, snowflakes spinning up from below and the target frozen in the game's ice block. While the ice holds, the pointer is hidden and kept on the block until the spell ends. Keeping it still works on Hyprland and X11; on other Wayland desktops there is no way to move the pointer, so it is only hidden. `deltapet --snowgrave` triggers it from a script.
+Noelle is the fourth party member. Her sprites and the Snowgrave sound are in `noelle/`, and `install.sh` adds them to the resources. Clicking her casts Snowgrave, built the way the game builds it: a pale-to-blue wash over the screen, the snow tile scrolling across twice, snowflakes spinning up from below and the target frozen in the game's ice block. Once the storm starts, about a second after the click, the pointer is hidden and held where it was until the spell ends, so you can still move away while Noelle gathers the spell. Keeping it still works on Hyprland and X11; on other Wayland desktops there is no way to move the pointer, so it is only hidden. `deltapet --snowgrave` triggers it from a script.
 
 The sprites come from the "Noelle (Chapter 1-4)" sheet on [The Spriters Resource](https://www.spriters-resource.com/pc_computer/deltarune/asset/110612/). `tools/noelle.py` cuts them out of that sheet if you want to regenerate them. Like the rest of the game art they belong to Toby Fox.
 

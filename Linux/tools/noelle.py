@@ -90,15 +90,23 @@ def write_animation(root, name, frames, anchor=None):
 def pointer_in_ice(ice):
     """Replace the figure frozen in the game's ice block with a mouse pointer.
 
-    The block holds a flat blue silhouette with a darker edge down its lower right. The silhouette
-    is painted over with the face color, and a pointer is drawn in the same two blues.
+    The block holds a flat blue silhouette with a darker edge down its lower right and a foot that
+    reaches into the bevel. Those are painted over, and a pointer is drawn in the same two blues.
     """
     body, edge, face = (121, 199, 237, 255), (90, 199, 237, 255), (206, 235, 255, 255)
+#The figure's foot pokes into the lower left bevel in two darker blues used nowhere else.
+    foot = ((54, 189, 230, 255), (40, 174, 223, 255))
     pixels = ice.load()
     for y in range(ice.height):
         for x in range(ice.width):
             if pixels[x, y] in (body, edge):
                 pixels[x, y] = face
+            elif pixels[x, y] in foot:
+#Continue the bevel color from the nearest pixel to the left that is not part of it.
+                left = x - 1
+                while left >= 0 and pixels[left, y] in foot:
+                    left -= 1
+                pixels[x, y] = pixels[left, y] if left >= 0 else face
     shape = Image.new("L", ice.size, 0)
     outline = [(0, 0), (0, 26), (6, 20), (10, 29), (14, 27), (10, 19), (18, 19)]
     left, top = 18, 25

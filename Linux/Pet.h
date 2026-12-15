@@ -122,8 +122,9 @@ struct Snowgrave {
 
     bool finished() const { return age >= kLength; }
     QRectF bounds() const { return screen; }
-    // The pointer is held in the ice from the moment it forms until the spell ends.
-    bool holdsPointer() const { return age >= kFreeze && age < kLength; }
+    // The pointer is caught the moment the storm starts, well before the ice forms, and is held
+    // where it was caught until the spell ends.
+    bool holdsPointer() const { return age < kLength; }
 
     void draw(QPainter &p, const Assets &a) const {
         double wash = washAlpha();
