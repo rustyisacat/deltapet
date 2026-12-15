@@ -41,11 +41,20 @@ for f in ('manifest.json','provenance.json','Tray.png'): shutil.copyfile(root/f,
 print('assets verified')
 PY
 
-# Noelle is optional: her sprites come from The Spriters Resource sheet, which you download yourself.
-NOELLE_SHEET="${NOELLE_SHEET:-${XDG_DATA_HOME:-$HOME/.local/share}/deltapet/noelle-sheet.png}"
-if [ -f "$NOELLE_SHEET" ]; then
-  python3 tools/noelle.py "$NOELLE_SHEET" "${XDG_DATA_HOME:-$HOME/.local/share}/deltapet/Resources"
-fi
+# Noelle's sprites and Snowgrave sound ship with the repository; add them to the resources.
+python3 -I - "$PWD/noelle" "${XDG_DATA_HOME:-$HOME/.local/share}/deltapet/Resources" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+source, target = Path(sys.argv[1]), Path(sys.argv[2])
+extra = json.loads((source / "manifest.json").read_text())
+manifest = json.loads((target / "manifest.json").read_text())
+manifest["sprites"].update(extra["sprites"])
+manifest["sounds"].update(extra["sounds"])
+for folder in ("sprites", "sounds"):
+    shutil.copytree(source / folder, target / folder, dirs_exist_ok=True)
+(target / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+print("noelle added")
+PY
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build build -j"$(nproc)"

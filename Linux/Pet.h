@@ -18,7 +18,8 @@ struct Pet {
     QString direction = "down";
     int tick = 0, wait = 50, action = -1, side = 1;
     double walkLeft = 0;
-    QPointF aim;
+    QPointF aim, target;
+    bool hasTarget = false;
     bool enabled = true, held = false;
     Pet(QString i, QPointF p) : id(i), feet(p), home(p) {}
 };
@@ -99,79 +100,78 @@ struct Bolt {
     }
 };
 
-// Noelle's Snowgrave: ice pillars rise around a point while snow drifts down.
+// Noelle's Snowgrave: ice erupts across the whole screen in a wave from the target point,
+// the screen cools to blue, and snow falls over everything.
 struct Snowgrave {
     struct Pillar {
-        QPointF offset;
+        QPointF base;
         int delay;
+        double size;
     };
     struct Flake {
         double x, phase, speed, size;
         int start;
     };
 
-    static constexpr int kLength = 110;
+    static constexpr int kLength = 230;
 
+    QRectF screen;
     QPointF center;
     double scale;
     int age = 0;
     std::vector<Pillar> pillars;
     std::vector<Flake> flakes;
 
-    Snowgrave(QPointF at, double sc) : center(at), scale(sc) {
-        pillars = {{{0, 0}, 0},   {{-34, 7}, 4},   {{34, 7}, 4},  {{-17, -9}, 7},
-                   {{17, -9}, 7}, {{-54, -1}, 10}, {{54, -1}, 10}};
-        std::sort(pillars.begin(), pillars.end(),
-                  [](const Pillar &a, const Pillar &b) { return a.offset.y() < b.offset.y(); });
+    Snowgrave(QPointF at, double sc, QRectF area) : screen(area), center(at), scale(sc) {
         auto *rng = QRandomGenerator::global();
         auto between = [rng](double low, double high) {
             return low + (high - low) * rng->generateDouble();
         };
-        for (int i = 0; i < 30; i++)
-            flakes.push_back({between(-80, 80), between(0, 6.28), between(2.2, 3.6),
-                              between(.25, .45), rng->bounded(24)});
+        const double columnStep = 150 * scale, rowStep = 85 * scale;
+        for (double y = area.top() + 70 * scale; y < area.bottom() + 40 * scale; y += rowStep) {
+            for (double x = area.left() - 20 * scale; x < area.right() + 40 * scale;
+                 x += columnStep) {
+                QPointF base(x + between(-.35, .35) * columnStep, y + between(-.3, .3) * rowStep);
+                double distance = std::hypot(base.x() - at.x(), base.y() - at.y());
+                pillars.push_back({base, int(distance / (22 * scale / 2)) + int(between(0, 6)),
+                                   between(1.0, 1.5)});
+            }
+        }
+        std::sort(pillars.begin(), pillars.end(),
+                  [](const Pillar &a, const Pillar &b) { return a.base.y() < b.base.y(); });
+        const int count = int(area.width() * area.height() / (16000 * scale));
+        for (int i = 0; i < count; i++)
+            flakes.push_back({between(0, area.width()), between(0, 6.28), between(2.5, 5.5),
+                              between(.15, .32), rng->bounded(90)});
     }
 
     bool finished() const { return age >= kLength; }
-
-    QRectF bounds() const {
-        return QRectF(center.x() - 110 * scale, center.y() - 190 * scale, 220 * scale, 250 * scale);
-    }
+    QRectF bounds() const { return screen; }
 
     void draw(QPainter &p, const Assets &a) const {
-        double fade = std::min(1.0, (kLength - age) / 30.0);
-        double rise = std::min(1.0, age / 10.0);
-        QRadialGradient glow(QPointF(0, 0), 70 * scale);
-        glow.setColorAt(0, QColor(170, 220, 255, int(150 * rise * fade)));
-        glow.setColorAt(.6, QColor(120, 180, 255, int(60 * rise * fade)));
-        glow.setColorAt(1, QColor(120, 180, 255, 0));
-        p.save();
-        p.setRenderHint(QPainter::Antialiasing, true);
-        p.translate(center);
-        p.scale(1, .4);
-        p.setPen(Qt::NoPen);
-        p.setBrush(glow);
-        p.drawEllipse(QPointF(0, 0), 70 * scale, 70 * scale);
-        p.restore();
+        double fade = std::min(1.0, (kLength - age) / 40.0);
+        double rise = std::min(1.0, age / 25.0);
+
+        p.fillRect(screen, QColor(15, 35, 85, int(95 * rise * fade)));
+        if (age < 10)
+            p.fillRect(screen, QColor(255, 255, 255, int(150 * (10 - age) / 10.0)));
 
         for (const Pillar &pillar : pillars) {
             int t = age - pillar.delay;
             if (t < 0)
                 continue;
             int frame = std::min(4, t / 3);
-            double alpha = t < 50 ? 1.0 : std::max(0.0, 1 - (t - 50) / 30.0);
-            a.draw(p, "noelle_ice", frame, center + pillar.offset * scale, scale, false, alpha);
+            double alpha = t < 120 ? 1.0 : std::max(0.0, 1 - (t - 120) / 45.0);
+            a.draw(p, "noelle_ice", frame, pillar.base, scale * pillar.size, false, alpha);
         }
         for (const Flake &f : flakes) {
             int t = age - f.start;
             if (t < 0)
                 continue;
-            double y = center.y() - 160 * scale + t * f.speed * scale;
-            if (y > center.y() + 20 * scale)
-                continue;
-            double x = center.x() + f.x * scale + std::sin(t * .12 + f.phase) * 8 * scale;
-            a.draw(p, "noelle_flake", 0, QPointF(x, y), scale * f.size, false,
-                   std::min({1.0, t / 8.0, fade}));
+            double span = screen.height() + 80;
+            double y = screen.top() - 40 + std::fmod(t * f.speed * scale, span);
+            double x = screen.left() + f.x + std::sin(t * .1 + f.phase) * 10 * scale;
+            a.draw(p, "noelle_flake", 0, QPointF(x, y), scale * f.size, false, fade);
         }
     }
 };

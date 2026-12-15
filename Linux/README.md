@@ -37,9 +37,11 @@ Susie's Rude Buster steers toward the pointer until it hits it, leaves the scree
 
 ## Noelle
 
-Noelle joins the party when her sprites are installed. Download the "Noelle (Chapter 1-4)" sheet from [The Spriters Resource](https://www.spriters-resource.com/pc_computer/deltarune/asset/110612/), save it as `~/.local/share/deltapet/noelle-sheet.png` and run `./install.sh` again. You can also run `tools/noelle.py SHEET.png` on its own. Without the sheet the app runs with the original three.
+Noelle is the fourth party member. Her sprites and the Snowgrave sound are in `noelle/`, and `install.sh` adds them to the resources. Clicking her casts Snowgrave: she raises her arms, ice erupts across the whole screen in a wave from the pointer, the screen cools to blue and snow falls. `deltapet --snowgrave` triggers it from a script.
 
-Clicking Noelle casts Snowgrave: she raises her arms, ice pillars rise around the pointer and snow falls. `deltapet --snowgrave` triggers it from a script.
+The sprites come from the "Noelle (Chapter 1-4)" sheet on [The Spriters Resource](https://www.spriters-resource.com/pc_computer/deltarune/asset/110612/). `tools/noelle.py` cuts them out of that sheet if you want to regenerate them. Like the rest of the game art they belong to Toby Fox.
+
+The party roams the whole screen. Each character picks a spot, walks there in straight legs, rests briefly and picks another.
 
 ## Compositors
 

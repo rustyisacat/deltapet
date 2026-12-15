@@ -227,10 +227,9 @@ class Party : public QWidget {
         p.action = 0;
         p.walkLeft = 0;
         p.direction = "down";
-        audio.play(p.id == "susie"    ? "charge"
-                   : p.id == "ralsei" ? "voice"
-                   : p.id == "noelle" ? "cast"
-                                      : "select");
+        // Noelle's Snowgrave sound starts with the spell itself.
+        if (p.id != "noelle")
+            audio.play(p.id == "susie" ? "charge" : p.id == "ralsei" ? "voice" : "select");
     }
 
     void showParty() {
@@ -435,30 +434,29 @@ class Party : public QWidget {
             } else if (!rest && !paused) {
                 if (p.wait-- > 0)
                     continue;
-                if (p.walkLeft <= 0) {
-                    static const char *dirs[] = {"left", "right", "up", "down"};
-                    p.direction = dirs[rng->bounded(4)];
-                    p.walkLeft = rng->bounded(36, 112) * scale;
-                }
+                if (p.walkLeft <= 0)
+                    startLeg(p);
+                const double speed = 1.1 * scale;
                 QPointF d = p.direction == "left"    ? QPointF(-1, 0)
                             : p.direction == "right" ? QPointF(1, 0)
                             : p.direction == "up"    ? QPointF(0, -1)
                                                      : QPointF(0, 1);
-                QPointF next = clampPt(p.feet + d * .83 * scale);
-                bool blocked = std::abs(next.x() - p.home.x()) > 200 * scale ||
-                               std::abs(next.y() - p.home.y()) > 85 * scale;
+                QPointF next = clampPt(p.feet + d * speed);
+                bool blocked = false;
                 for (auto &o : pets)
                     if (&o != &p && o.enabled && std::abs(o.feet.x() - next.x()) < 23 * scale &&
                         std::abs(o.feet.y() - next.y()) < 16 * scale)
                         blocked = true;
-                if (blocked)
+                if (blocked) {
                     p.walkLeft = 0;
-                else {
+                    p.hasTarget = false;
+                } else {
                     p.feet = next;
-                    p.walkLeft -= .83 * scale;
+                    p.walkLeft -= speed;
                 }
                 if (p.walkLeft <= 0) {
-                    p.wait = rng->bounded(42, 142);
+                    bool arrived = !p.hasTarget || distance(p.feet, p.target) < 12 * scale;
+                    p.wait = arrived ? rng->bounded(40, 110) : rng->bounded(6, 30);
                     p.direction = "down";
                 }
             }
@@ -514,19 +512,41 @@ class Party : public QWidget {
             r |= chooserRect().toAlignedRect().adjusted(-4, -4, 4, 4);
         return r;
     }
+    static double distance(QPointF a, QPointF b) {
+        return std::hypot(a.x() - b.x(), a.y() - b.y());
+    }
+
+    // Pets roam the whole screen: each picks a destination, then walks there in straight legs.
+    void startLeg(Pet &p) {
+        auto *rng = QRandomGenerator::global();
+        if (!p.hasTarget || distance(p.feet, p.target) < 12 * scale) {
+            p.target = QPointF(
+                area.left() + 35 * scale + rng->generateDouble() * (area.width() - 70 * scale),
+                area.top() + 70 * scale + rng->generateDouble() * (area.height() - 70 * scale - 8));
+            p.hasTarget = true;
+        }
+        double dx = p.target.x() - p.feet.x(), dy = p.target.y() - p.feet.y();
+        bool horizontal = std::abs(dx) > std::abs(dy) ? rng->bounded(10) < 7 : rng->bounded(10) < 3;
+        if (horizontal) {
+            p.direction = dx < 0 ? "left" : "right";
+            p.walkLeft = std::min(std::abs(dx), 320 * scale);
+        } else {
+            p.direction = dy < 0 ? "up" : "down";
+            p.walkLeft = std::min(std::abs(dy), 220 * scale);
+        }
+        p.walkLeft = std::max(p.walkLeft, 8 * scale);
+    }
+
     // Noelle: ready pose, arms out, then pillars of ice at the pointer.
     void snowgraveStep(Pet &p, int t) {
         if (t == 1)
-            audio.play("cast");
+            audio.play("snowgrave");
         if (t < 30 && t % 3 == 1)
             p.aim = cursor();
         if (t == 30) {
             p.aim = cursor();
-            storms.emplace_back(p.aim, scale);
-            audio.play("swing");
+            storms.emplace_back(p.aim, scale, QRectF(rect()));
         }
-        if (t == 38)
-            audio.play("hit");
         if (t >= 75)
             p.action = -1;
     }
