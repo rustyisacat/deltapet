@@ -44,6 +44,8 @@ class Party : public QWidget {
     QSystemTrayIcon *tray = nullptr;
     QRegion lastDirty, lastMask;
     QPointF cursorCache;
+    bool pointerHeld = false;
+    int warpStyle = 0; // 0 unknown, 1 Lua dispatcher, 2 legacy movecursor
     Pet *dragPet = nullptr;
     QPointF dragStart, dragOriginal;
     bool dragMoving = false;
@@ -163,6 +165,42 @@ class Party : public QWidget {
         return cursorCache;
     }
 
+    // While Snowgrave has the pointer frozen it is hidden and kept on the ice block. Hiding works
+    // by covering the screen so our blank cursor shows; keeping it still needs a way to move it.
+    void holdPointer(bool hold, QPointF at = {}) {
+        if (hold != pointerHeld) {
+            pointerHeld = hold;
+            if (hold)
+                setCursor(Qt::BlankCursor);
+            else
+                unsetCursor();
+            updateMask();
+        }
+        if (!hold)
+            return;
+        QPoint global = (at + QPointF(screen->geometry().topLeft())).toPoint();
+        if (qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"))
+            QCursor::setPos(global);
+        else
+            warpHyprlandCursor(global);
+    }
+
+    // Hyprland's Lua configuration dropped the plain "movecursor" dispatcher, so try its
+    // replacement first and remember which spelling the running version accepts.
+    void warpHyprlandCursor(QPoint to) {
+        const QString lua =
+            QString("dispatch hl.dsp.cursor.move({x=%1,y=%2})").arg(to.x()).arg(to.y());
+        const QString legacy = QString("dispatch movecursor %1 %2").arg(to.x()).arg(to.y());
+        if (warpStyle == 0) {
+            // The first warp waits for the answer to learn which spelling works.
+            warpStyle = hyprRequest(lua).trimmed() == "ok" ? 1 : 2;
+            if (warpStyle == 2)
+                hyprRequest(legacy);
+            return;
+        }
+        hyprSend(warpStyle == 1 ? lua : legacy);
+    }
+
     QPointF clampPt(QPointF p) const {
         return QPointF(clamp(p.x(), area.left() + 35 * scale, area.right() - 35 * scale),
                        clamp(p.y(), area.top() + 70 * scale, area.bottom() - 8));
@@ -190,7 +228,7 @@ class Party : public QWidget {
         QRegion m;
         if (hidden)
             m = QRegion(soulRect().toAlignedRect());
-        else if (chooser)
+        else if (chooser || pointerHeld)
             m = QRegion(rect());
         else {
             for (auto &p : pets)
@@ -248,6 +286,7 @@ class Party : public QWidget {
             audio.setFire(false);
             bolts.clear();
             storms.clear();
+            holdPointer(false);
             lastDirty = QRegion();
             updateMask();
             update();
@@ -309,6 +348,7 @@ class Party : public QWidget {
         audio.stopOneShots();
         bolts.clear();
         storms.clear();
+        holdPointer(false);
         for (auto &p : pets)
             p.action = -1;
         if (rest) {
@@ -466,6 +506,12 @@ class Party : public QWidget {
         storms.erase(std::remove_if(storms.begin(), storms.end(),
                                     [](const Snowgrave &st) { return st.finished(); }),
                      storms.end());
+        auto frozen = std::find_if(storms.begin(), storms.end(),
+                                   [](const Snowgrave &st) { return st.holdsPointer(); });
+        if (frozen != storms.end())
+            holdPointer(true, frozen->target);
+        else
+            holdPointer(false);
         if (!bolts.empty()) {
             QPointF target = cursor();
             for (auto &b : bolts) {
