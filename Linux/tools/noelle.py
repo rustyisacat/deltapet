@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 CELL = (195, 134, 255)
 SHEET_SIZE = (1320, 3199)
@@ -87,6 +87,32 @@ def write_animation(root, name, frames, anchor=None):
     return entries
 
 
+def pointer_in_ice(ice):
+    """Replace the figure frozen in the game's ice block with a mouse pointer.
+
+    The block holds a flat blue silhouette with a darker edge down its lower right. The silhouette
+    is painted over with the face color, and a pointer is drawn in the same two blues.
+    """
+    body, edge, face = (121, 199, 237, 255), (90, 199, 237, 255), (206, 235, 255, 255)
+    pixels = ice.load()
+    for y in range(ice.height):
+        for x in range(ice.width):
+            if pixels[x, y] in (body, edge):
+                pixels[x, y] = face
+    shape = Image.new("L", ice.size, 0)
+    outline = [(0, 0), (0, 26), (6, 20), (10, 29), (14, 27), (10, 19), (18, 19)]
+    left, top = 18, 25
+    ImageDraw.Draw(shape).polygon([(left + x, top + y) for x, y in outline], fill=255)
+    inside = shape.load()
+    for y in range(ice.height):
+        for x in range(ice.width):
+            if not inside[x, y]:
+                continue
+            lit = inside[x + 1, y] and inside[x, y + 1] if x + 1 < ice.width else False
+            pixels[x, y] = body if lit else edge
+    return ice
+
+
 def name_image():
     text = "NOELLE"
     width = len(text) * 5 - 1
@@ -137,7 +163,7 @@ def main():
     if len(sys.argv) > 3:
 #The ice block that freezes the target is not on Noelle 's sheet. It comes from the game' s
 #own sprite, supplied as an extra PNG.
-        ice = Image.open(sys.argv[3]).convert("RGBA")
+        ice = pointer_in_ice(Image.open(sys.argv[3]).convert("RGBA"))
         directory = root / "sprites" / "noelle_ice"
         directory.mkdir(parents=True, exist_ok=True)
         ice.save(directory / "00.png")
